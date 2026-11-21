@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <stdbool.h>
 #include <time.h>
+#include <unistd.h>
 #include <criterion/criterion.h>
 #include "queue.h"
 #include <pthread.h>
@@ -122,6 +123,7 @@ static void *producer(void *arg)
 
 	for (int i = 0; i < args->count; i++) {
 		int value = args->start + i;
+
 		QueueError err = enqueue(args->queue, value);
 		if(err == QUEUE_SHUTDOWN)
 			break;

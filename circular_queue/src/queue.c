@@ -1,7 +1,12 @@
 #include "queue.h"
 #include <stdint.h>
 #include <stdio.h>
+#include <assert.h>
 #include <stdlib.h>
+
+
+static void assert_valid_queue(Queue *q);
+
 
 
 QueueError queue_init(Queue *q, size_t capacity)
@@ -138,6 +143,7 @@ QueueError dequeue(Queue *q , int *out)
 	q-> head = (q-> head + 1) % q-> capacity;
 	q->size--;
 
+
 	err = pthread_cond_signal(&q->not_full);
 	if (err) {
 		pthread_mutex_unlock(&q->mutex);
@@ -209,4 +215,18 @@ QueueError queue_shutdown(Queue *q)
 		return QUEUE_SYSTEM_ERROR;
 
 	return QUEUE_OK;
+}
+
+
+
+static void assert_valid_queue(Queue *q)
+{
+	assert(q != NULL);
+	assert(q->buffer != NULL);
+
+	assert(q->capacity > 0);
+
+	assert(q-> size <= q->capacity);
+	assert(q->head < q->capacity);
+	assert(q->tail < q->capacity);
 }
