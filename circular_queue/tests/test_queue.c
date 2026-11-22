@@ -40,6 +40,7 @@ Test(queue, initializes_empty)
 	cr_assert_eq(q.tail, 0);
 	cr_assert_not(q.shutdown);
 
+	cr_assert_eq(queue_shutdown(&q), QUEUE_OK);
 	cr_assert_eq(queue_destroy(&q), QUEUE_OK);
 }
 
@@ -63,6 +64,7 @@ Test(queue, enqueue_and_dequeue)
 	cr_assert_eq(dequeue(&q, &value), QUEUE_OK);
 	cr_assert_eq(value, 30);
 
+	cr_assert_eq(queue_shutdown(&q), QUEUE_OK);
 	cr_assert_eq(queue_destroy(&q), QUEUE_OK);
 }
 
@@ -93,6 +95,8 @@ Test(queue, wraps_around)
 	cr_assert_eq(value, 40);
 
 	cr_assert_eq(q.size, 0);
+
+	cr_assert_eq(queue_shutdown(&q), QUEUE_OK);
 	cr_assert_eq(queue_destroy(&q), QUEUE_OK);
 }
 
@@ -114,6 +118,8 @@ Test(queue, repeated_wraparound)
 	cr_assert_eq(pthread_mutex_lock(&q.mutex), 0);
 	cr_assert_eq(pthread_mutex_unlock(&q.mutex), 0);
 
+
+	cr_assert_eq(queue_shutdown(&q), QUEUE_OK);
 	cr_assert_eq(queue_destroy(&q), QUEUE_OK);
 }
 
@@ -233,6 +239,8 @@ Test(queue, concurrent_producers_and_consumers)
 
 	cr_assert_eq(q.size, 0);
 
+
+	cr_assert_eq(queue_shutdown(&q), QUEUE_OK);
 	cr_assert_eq(queue_destroy(&q), QUEUE_OK);
 	free(seen);
 }
@@ -378,6 +386,8 @@ Test(queue, consumer_blocks_when_empty)
 
 	pthread_cond_destroy(&args.cond);
 	pthread_mutex_destroy(&args.mutex);
+
+	cr_assert_eq(queue_shutdown(&q), QUEUE_OK);
 	cr_assert_eq(queue_destroy(&q), QUEUE_OK);
 }
 
@@ -399,6 +409,7 @@ Test(queue, producer_blocks_when_full)
 	pthread_cond_init(&args.cond, NULL);
 
 
+	cr_assert_eq(enqueue(&q, 22) , QUEUE_OK);
 	cr_assert_eq(
 		pthread_create(
 			&thread, 
@@ -408,7 +419,6 @@ Test(queue, producer_blocks_when_full)
 		),
 		0
 	);
-	cr_assert_eq(enqueue(&q, 22) , QUEUE_OK);
 
 
 	cr_assert_eq(wait_for_producer_completion(&args) , ETIMEDOUT);
@@ -424,6 +434,8 @@ Test(queue, producer_blocks_when_full)
 
 	pthread_cond_destroy(&args.cond);
 	pthread_mutex_destroy(&args.mutex);
+
+	cr_assert_eq(queue_shutdown(&q), QUEUE_OK);
 	cr_assert_eq(queue_destroy(&q), QUEUE_OK);
 }
 
@@ -498,6 +510,8 @@ Test(queue, shutdown_wakes_blocked_producer)
 
 	pthread_cond_destroy(&args.cond);
 	pthread_mutex_destroy(&args.mutex);
+
+
 	cr_assert_eq(queue_destroy(&q), QUEUE_OK);
 }
 
@@ -553,3 +567,132 @@ Test(queue, shutdown_is_idempotent_and_rejects_destroyed_queue)
 
 	cr_assert_eq(queue_shutdown(&q), QUEUE_INVALID);
 }
+
+
+
+typedef struct {
+	Queue * q ;
+} ShutdownTimerArgs;
+
+
+void *wait_for_blocking_consumers(void *arg)
+{
+	ShutdownTimerArgs *args = arg;
+
+	while(queue_test_waiting_consumers(args->q) == 0) 
+		sched_yield();
+
+	cr_assert_eq(
+		queue_shutdown(args->q) , QUEUE_OK);
+	return NULL;
+}
+
+
+
+void *wait_for_blocking_producers(void *arg)
+{
+	ShutdownTimerArgs *args = arg;
+
+	while(queue_test_waiting_producers(args->q) == 0) 
+		sched_yield();
+
+	cr_assert_eq(
+		queue_shutdown(args->q) , QUEUE_OK);
+	return NULL;
+}
+
+
+
+Test(queue, blocked_consumer_wakes_on_shutdown)
+{
+	Queue q;
+	cr_assert_eq(queue_init(&q, 1), QUEUE_OK);
+
+
+	pthread_t thread;
+	ShutdownTimerArgs timer_args = {
+		.q = &q,
+	};
+
+	cr_assert_eq(
+		pthread_create(&thread , NULL , wait_for_blocking_consumers , &timer_args) ,
+		0
+	);
+
+	int out;
+	cr_assert_eq(dequeue(&q, &out) , QUEUE_SHUTDOWN);
+
+	cr_assert_eq(
+		pthread_join(thread, NULL),
+		0
+	);
+
+	cr_assert_eq(
+		queue_destroy(&q), QUEUE_OK);
+}
+
+
+Test(queue, blocked_producer_wakes_on_shutdown)
+{
+    Queue q;
+    cr_assert_eq(queue_init(&q, 1), QUEUE_OK);
+
+    cr_assert_eq(enqueue(&q, 42), QUEUE_OK);
+
+    pthread_t thread;
+    ShutdownTimerArgs timer_args = {
+        .q = &q,
+    };
+
+    pthread_create(&thread, NULL, wait_for_blocking_producers, &timer_args);
+
+    cr_assert_eq(enqueue(&q, 99), QUEUE_SHUTDOWN);
+
+    cr_assert_eq(pthread_join(thread, NULL), 0);
+
+    cr_assert_eq(q.waiting_producers, 0);
+    cr_assert_eq(queue_destroy(&q), QUEUE_OK);
+}
+
+
+
+Test(queue, existing_elements_are_drained_before_shutting_down)
+{
+	Queue q;
+	cr_assert_eq(queue_init(&q, 4), QUEUE_OK);
+
+	for (int i = 0 ; i < 3 ; i++) {
+		cr_assert_eq(enqueue(&q,i) , QUEUE_OK);
+	}
+
+	cr_assert_eq(
+		queue_shutdown(&q) , QUEUE_OK);
+
+	int out;
+	for (int i = 0 ; i < 3 ; i++) {
+		cr_assert_eq(dequeue(&q, &out) , QUEUE_OK);
+		cr_assert_eq(out, i);
+	}
+
+	cr_assert_eq(dequeue(&q, &out), QUEUE_SHUTDOWN);
+	cr_assert_eq(queue_destroy(&q), QUEUE_OK);
+}
+
+Test(queue, repeated_shutdown_has_no_effect_on_shutdown_process)
+{
+	Queue q;
+	cr_assert_eq(queue_init(&q, 1), QUEUE_OK);
+
+	cr_assert_eq(
+		queue_shutdown(&q) , QUEUE_OK);
+	cr_assert_eq(queue_shutdown(&q) , QUEUE_OK);
+
+	int out;
+	cr_assert_eq(dequeue(&q, &out), QUEUE_SHUTDOWN);
+	cr_assert_eq(enqueue(&q, 42), QUEUE_SHUTDOWN);
+
+	cr_assert_eq(queue_destroy(&q) , QUEUE_OK);
+}
+
+
+

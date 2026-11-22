@@ -11,6 +11,7 @@ typedef enum {
 	QUEUE_INVALID,
 	QUEUE_SYSTEM_ERROR,
 	QUEUE_SHUTDOWN,
+	QUEUE_INVALID_OPERATION,
 } QueueError;
 
 
@@ -21,6 +22,10 @@ typedef struct {
 	size_t tail;
 	size_t head;
 	bool shutdown;
+
+	int waiting_consumers;
+	int waiting_producers;
+	int active_operations;
 
 	pthread_mutex_t mutex;
 
@@ -34,6 +39,10 @@ QueueError enqueue(Queue *q , int element);
 QueueError dequeue(Queue *q , int *out);
 QueueError queue_destroy(Queue *q);
 QueueError queue_shutdown(Queue *q);
+
+
+size_t queue_test_waiting_consumers(Queue *q);
+size_t queue_test_waiting_producers(Queue *q);
 
 
 #endif 
