@@ -11,7 +11,7 @@
 #define TOTAL_ITEMS (PRODUCERS * ITEMS_PER_PRODUCER)
 #define CAPACITY 64
 
-static Queue queue;
+static Queue *queue;
 static atomic_int consumed;
 static atomic_int failed;
 static atomic_int *seen;
@@ -24,7 +24,7 @@ static void *producer(void *arg)
     for (int i = start; i < start + ITEMS_PER_PRODUCER; i++) {
         QueueError err;
 
-        err = enqueue(&queue, i);
+        err = enqueue(queue, i);
 
         if (err == QUEUE_SHUTDOWN)
             break;
@@ -44,7 +44,7 @@ static void *consumer(void *arg)
 
     while (atomic_load(&consumed) < TOTAL_ITEMS) {
         int value;
-        QueueError err = dequeue(&queue, &value);
+        QueueError err = dequeue(queue, &value);
 
         if (err == QUEUE_SHUTDOWN)
             break;
@@ -82,7 +82,8 @@ int main(void)
     for (int i = 0; i <= TOTAL_ITEMS; i++)
         atomic_init(&seen[i], 0);
 
-    if (queue_init(&queue, CAPACITY) != QUEUE_OK)
+    queue = queue_create(CAPACITY);
+    if (!queue)
         return EXIT_FAILURE;
 
     for (int i = 0; i < CONSUMERS; i++) {
@@ -100,7 +101,7 @@ int main(void)
     for (int i = 0; i < PRODUCERS; i++)
         pthread_join(producers[i], NULL);
 
-    if (queue_shutdown(&queue) != QUEUE_OK)
+    if (queue_shutdown(queue) != QUEUE_OK)
         return EXIT_FAILURE;
 
     for (int i = 0; i < CONSUMERS; i++)
@@ -117,7 +118,7 @@ int main(void)
     printf("Missing/duplicate: %d\n", errors);
     printf("Thread errors: %d\n", atomic_load(&failed));
 
-    queue_destroy(&queue);
+    queue_destroy(queue);
     free(seen);
 
     return errors || atomic_load(&failed)

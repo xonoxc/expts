@@ -14,27 +14,14 @@ typedef enum {
 	QUEUE_INVALID_OPERATION,
 } QueueError;
 
-
-typedef struct {
-	int *buffer;
-	size_t capacity;
-	size_t size;
-	size_t tail;
-	size_t head;
-	bool shutdown;
-
-	int waiting_consumers;
-	int waiting_producers;
-	int active_operations;
-
-	pthread_mutex_t mutex;
-
-	pthread_cond_t not_empty;
-	pthread_cond_t not_full;
-} Queue;
+/*
+ *
+ * Opaque interface for queue
+ * **/
+typedef struct Queue Queue;
 
 
-QueueError queue_init(Queue *q, size_t capacity);
+Queue *queue_create(size_t capacity);
 QueueError enqueue(Queue *q , int element);
 QueueError dequeue(Queue *q , int *out);
 QueueError queue_destroy(Queue *q);
@@ -43,6 +30,11 @@ QueueError queue_shutdown(Queue *q);
 
 size_t queue_test_waiting_consumers(Queue *q);
 size_t queue_test_waiting_producers(Queue *q);
+size_t queue_test_size(Queue *q);
+size_t queue_test_capacity(Queue *q);
+size_t queue_test_head(Queue *q);
+size_t queue_test_tail(Queue *q);
+bool queue_test_shutdown(Queue *q);
 
 
 #endif 

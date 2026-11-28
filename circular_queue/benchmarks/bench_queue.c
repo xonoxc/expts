@@ -24,7 +24,7 @@
 
 #define TOTAL_ITEMS (PRODUCERS * ITEMS_PER_PRODUCER)
 
-static Queue queue;
+static Queue *queue;
 
 static atomic_int started = 0;
 static atomic_int errors = 0;
@@ -51,7 +51,7 @@ static void *producer(void *arg)
 	for (int i = first; i < first + ITEMS_PER_PRODUCER; i++) {
 		QueueError err;
 
-		err = enqueue(&queue, i);
+		err = enqueue(queue, i);
 		if (err != QUEUE_OK) {
 			atomic_store(&errors, 1);
 			break;
@@ -69,7 +69,7 @@ static void *consumer(void *arg)
 
 	for (;;) {
 		int value;
-		QueueError err = dequeue(&queue, &value);
+		QueueError err = dequeue(queue, &value);
 
 		if (err == QUEUE_OK) {
 			args->consumed++;
@@ -101,8 +101,9 @@ int main(void)
 	int producer_ids[PRODUCERS];
 	ConsumerArgs consumer_args[CONSUMERS] = {0};
 
-	if (queue_init(&queue, CAPACITY) != QUEUE_OK) {
-		fprintf(stderr, "Queue initialization failed\n");
+	queue = queue_create(CAPACITY);
+	if (!queue) {
+		fprintf(stderr, "Queue creation failed\n");
 		return EXIT_FAILURE;
 	}
 
@@ -134,7 +135,7 @@ int main(void)
 	for (int i = 0; i < PRODUCERS; i++)
 		pthread_join(producer_threads[i], NULL);
 
-	if (queue_shutdown(&queue) != QUEUE_OK) {
+	if (queue_shutdown(queue) != QUEUE_OK) {
 		fprintf(stderr, "Queue shutdown failed\n");
 		return EXIT_FAILURE;
 	}
@@ -163,7 +164,7 @@ int main(void)
 		(2.0 * total_consumed) / elapsed);
 	printf("Errors:          %d\n", atomic_load(&errors));
 
-	queue_destroy(&queue);
+	queue_destroy(queue);
 
 	return atomic_load(&errors) ||
 	total_consumed != TOTAL_ITEMS

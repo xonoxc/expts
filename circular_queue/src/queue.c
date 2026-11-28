@@ -4,9 +4,47 @@
 #include <assert.h>
 #include <stdlib.h>
 
-static void assert_valid_queue(Queue *q);
 
-QueueError queue_init(Queue *q, size_t capacity)
+struct Queue {
+	int *buffer;
+	size_t capacity;
+	size_t size;
+	size_t tail;
+	size_t head;
+	bool shutdown;
+
+	int waiting_consumers;
+	int waiting_producers;
+	int active_operations;
+
+	pthread_mutex_t mutex;
+
+	pthread_cond_t not_empty;
+	pthread_cond_t not_full;
+};
+
+
+
+static void assert_valid_queue(Queue *q);
+static QueueError queue_init(Queue *q, size_t capacity);
+
+
+Queue *queue_create(size_t capacity)
+{
+	Queue *q = malloc(sizeof(*q));
+	if (!q) 
+		 return NULL;
+
+	QueueError err = queue_init(q, capacity);
+	if(err != QUEUE_OK)  {
+		free(q);
+		return NULL;
+	}
+
+	return q;
+}
+
+static QueueError queue_init(Queue *q, size_t capacity)
 {
 	if(!q ||  capacity == 0) 
 		return QUEUE_INVALID;
@@ -197,7 +235,7 @@ QueueError dequeue(Queue *q , int *out)
  * first the queue_shutdown() needs to be called
  *
  * lifecycle goes like this :
- *   queue_init() -> queue_shutdown() -> queue_destroy()
+ *   queue_create() -> queue_shutdown() -> queue_destroy()
  *
  * **/
 QueueError queue_destroy(Queue *q) 
@@ -262,6 +300,8 @@ QueueError queue_destroy(Queue *q)
 	q->waiting_producers = 0;
 	q->waiting_consumers = 0;
 	q->shutdown = false;
+
+	free(q);
 
 	return QUEUE_OK;
 }
@@ -337,4 +377,49 @@ size_t queue_test_waiting_producers(Queue *q)
 	pthread_mutex_unlock(&q->mutex);
 
 	return count;
+}
+
+size_t queue_test_size(Queue *q)
+{
+	pthread_mutex_lock(&q->mutex);
+	size_t value = q->size;
+	pthread_mutex_unlock(&q->mutex);
+
+	return value;
+}
+
+size_t queue_test_capacity(Queue *q)
+{
+	pthread_mutex_lock(&q->mutex);
+	size_t value = q->capacity;
+	pthread_mutex_unlock(&q->mutex);
+
+	return value;
+}
+
+size_t queue_test_head(Queue *q)
+{
+	pthread_mutex_lock(&q->mutex);
+	size_t value = q->head;
+	pthread_mutex_unlock(&q->mutex);
+
+	return value;
+}
+
+size_t queue_test_tail(Queue *q)
+{
+	pthread_mutex_lock(&q->mutex);
+	size_t value = q->tail;
+	pthread_mutex_unlock(&q->mutex);
+
+	return value;
+}
+
+bool queue_test_shutdown(Queue *q)
+{
+	pthread_mutex_lock(&q->mutex);
+	bool value = q->shutdown;
+	pthread_mutex_unlock(&q->mutex);
+
+	return value;
 }
