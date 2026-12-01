@@ -2,8 +2,12 @@
 #define QUEUE_H
 
 #include <stddef.h>
-#include <pthread.h>
-#include <stdbool.h>
+
+
+#define QUEUE_VERSION_MAJOR 0
+#define QUEUE_VERSION_MINOR 1
+#define QUEUE_VERSION_PATCH 0
+#define QUEUE_VERSION_STRING "0.1.0"
 
 
 typedef enum {
@@ -26,15 +30,6 @@ QueueError enqueue(Queue *q , int element);
 QueueError dequeue(Queue *q , int *out);
 QueueError queue_destroy(Queue *q);
 QueueError queue_shutdown(Queue *q);
-
-
-size_t queue_test_waiting_consumers(Queue *q);
-size_t queue_test_waiting_producers(Queue *q);
-size_t queue_test_size(Queue *q);
-size_t queue_test_capacity(Queue *q);
-size_t queue_test_head(Queue *q);
-size_t queue_test_tail(Queue *q);
-bool queue_test_shutdown(Queue *q);
 
 
 #endif 

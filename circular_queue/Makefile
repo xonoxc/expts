@@ -44,7 +44,9 @@ TSAN_LIB    := $(TSAN_DIR)/lib/libqueue.a
 BENCH_OBJ   := $(BUILD)/obj/bench_$(PRODUCERS)_$(CONSUMERS).o
 BENCH_BIN   := $(BUILD)/bin/bench_$(PRODUCERS)_$(CONSUMERS)
 
-.PHONY: all build test asan tsan bench bench-build clean run-benchmarks stress
+EXAMPLE_BIN := $(BUILD)/bin/example
+
+.PHONY: all build test asan tsan bench bench-build clean run-benchmarks stress example
 
 all: build
 
@@ -55,7 +57,7 @@ $(BUILD)/obj $(BUILD)/lib $(BUILD)/bin:
 	mkdir -p $@
 
 # Static library
-$(QUEUE_OBJ): $(SRC)/queue.c $(INCLUDE)/queue.h
+$(QUEUE_OBJ): $(SRC)/queue.c $(INCLUDE)/queue.h $(INCLUDE)/queue_test.h
 	mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
@@ -64,7 +66,7 @@ $(LIB): $(QUEUE_OBJ)
 	$(AR) rcs $@ $^
 
 # Unit tests
-$(TEST_OBJ): $(TESTS)/test_queue.c $(INCLUDE)/queue.h
+$(TEST_OBJ): $(TESTS)/test_queue.c $(INCLUDE)/queue.h $(INCLUDE)/queue_test.h
 	mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(CRITERION_CFLAGS) -MMD -MP -c $< -o $@
 
@@ -76,11 +78,11 @@ test: $(TEST_BIN)
 	./$(TEST_BIN)
 
 # AddressSanitizer
-$(ASAN_DIR)/obj/queue.o: $(SRC)/queue.c $(INCLUDE)/queue.h
+$(ASAN_DIR)/obj/queue.o: $(SRC)/queue.c $(INCLUDE)/queue.h $(INCLUDE)/queue_test.h
 	mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(ASAN_FLAGS) -MMD -MP -c $< -o $@
 
-$(ASAN_DIR)/obj/test_queue.o: $(TESTS)/test_queue.c $(INCLUDE)/queue.h
+$(ASAN_DIR)/obj/test_queue.o: $(TESTS)/test_queue.c $(INCLUDE)/queue.h $(INCLUDE)/queue_test.h
 	mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(ASAN_FLAGS) $(CRITERION_CFLAGS) -MMD -MP -c $< -o $@
 
@@ -97,7 +99,7 @@ asan: $(ASAN_BIN)
 
 
 # ThreadSanitizer
-$(TSAN_BIN): $(TESTS)/test_queue_sanitize.c $(SRC)/queue.c $(INCLUDE)/queue.h
+$(TSAN_BIN): $(TESTS)/test_queue_sanitize.c $(SRC)/queue.c $(INCLUDE)/queue.h $(INCLUDE)/queue_test.h
 	mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TSAN_FLAGS) \
 		$(TESTS)/test_queue_sanitize.c \
@@ -123,6 +125,14 @@ bench-build: $(BENCH_BIN)
 
 bench: bench-build
 	./$(BENCH_BIN)
+
+# External client example
+$(EXAMPLE_BIN): examples/basic.c $(LIB) $(INCLUDE)/queue.h
+	mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LIB) $(LDFLAGS) $(LDLIBS) -o $@
+
+example: $(EXAMPLE_BIN)
+	./$(EXAMPLE_BIN)
 
 # Include generated dependencies
 -include $(QUEUE_OBJ:.o=.d)

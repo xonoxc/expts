@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <criterion/criterion.h>
 #include "queue.h"
+#include "queue_test.h"
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>

@@ -1,4 +1,6 @@
 #include "queue.h"
+#include "queue_test.h"
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <assert.h>
