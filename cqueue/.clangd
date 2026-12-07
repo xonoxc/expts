@@ -1,0 +1,14 @@
+CompileFlags:
+  Add:
+    - -I./include
+    - -I../include
+    - -std=c11
+
+---
+If:
+  PathMatch: .*\.h$
+CompileFlags:
+  Add:
+    - -x
+    - c
+    - -std=c11
